@@ -71,6 +71,10 @@ export const TENANT_SCOPED_MODELS: ReadonlySet<Prisma.ModelName> = new Set<Prism
   'TaxDeclaration',
   'PayItem',
   'Settlement',
+  'ShiftRotation',
+  'Team',
+  'TeamMember',
+  'Notification',
 ]);
 
 type AnyArgs = Record<string, any>;

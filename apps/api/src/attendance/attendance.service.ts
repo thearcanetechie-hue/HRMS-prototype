@@ -46,8 +46,14 @@ export class AttendanceService {
     await this.leave.ensureDefaults();
     const { start, end } = monthRange(q.month);
     const today = todayIst();
-    const employees = await this.visibleEmployees(v, start, q.departmentId);
+    const employees = await this.visibleEmployees(v, start, q.departmentId, q.teamId);
     const ids = employees.map((e) => e.id);
+    const team = q.teamId
+      ? await this.prisma.db.team.findUnique({
+          where: { id: q.teamId },
+          select: { lowAttendancePercent: true },
+        })
+      : null;
     const [records, leaves, types, cal, holidays, policy, closed] = await Promise.all([
       this.prisma.db.attendanceRecord.findMany({
         where: { employeeId: { in: ids }, date: { gte: toDate(start), lte: toDate(end) } },
@@ -57,13 +63,22 @@ export class AttendanceService {
       this.calendar.load(ids, start, end),
       this.prisma.db.holiday.findMany({
         where: { date: { gte: toDate(start), lte: toDate(end) } },
-        select: { date: true, name: true, optional: true, location: { select: { name: true } } },
+        select: {
+          date: true,
+          name: true,
+          optional: true,
+          kind: true,
+          state: true,
+          location: { select: { name: true } },
+        },
         orderBy: { date: 'asc' },
       }),
       this.policies.get('attendance'),
       this.periods.isClosed(start),
     ]);
     const days = eachDay(start, end);
+    // A team's own cutoff wins over the company's.
+    const cutoff = team?.lowAttendancePercent ?? policy.lowAttendancePercent;
 
     const rows = employees.map((e) => {
       const joined = isoDay(e.dateOfJoining);
@@ -85,6 +100,7 @@ export class AttendanceService {
         0,
       );
       const lates = cells.filter((c) => c.late).length;
+      const percent = counted.length ? Math.round((present / counted.length) * 1000) / 10 : null;
       return {
         employee: {
           id: e.id,
@@ -96,6 +112,8 @@ export class AttendanceService {
         cells,
         present,
         workingDays: counted.length,
+        percent,
+        low: percent !== null && percent < cutoff,
         lates,
         latePenaltyDays: latePenaltyDays(
           lates,
@@ -111,10 +129,13 @@ export class AttendanceService {
       today,
       closed,
       canMark: v.manage && !closed,
+      lowAttendancePercent: cutoff,
       holidays: holidays.map((h) => ({
         date: isoDay(h.date),
         name: h.name,
         optional: h.optional,
+        kind: h.kind,
+        state: h.state,
         location: h.location?.name ?? null,
       })),
       leaveTypes: types.map((t) => ({
@@ -168,7 +189,7 @@ export class AttendanceService {
       }
     }
     const self = v.self ? records.find((r) => r.employeeId === v.self) : undefined;
-    const myShift = v.self ? cal.shiftOf(v.self) : null;
+    const myShift = v.self ? cal.shiftOf(v.self, today) : null;
     const myOff = v.self ? cal.dayOff(v.self, today) : null;
     const hhmm = (m: number) =>
       `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -204,7 +225,10 @@ export class AttendanceService {
     if (!v.self) throw new BadRequestException('Your login is not linked to an employee record');
     if (!(await this.policies.get('attendance')).webCheckIn)
       throw new BadRequestException('Your company records attendance on its devices, not the web');
-    const today = todayIst();
+    const now = new Date();
+    const cal = await this.calendar.load([v.self], addDays(todayIst(), -1), todayIst());
+    // A night shift's work day started yesterday until its hand-over time.
+    const today = cal.workDay(v.self, now);
     const existing = await this.prisma.db.attendanceRecord.findUnique({
       where: { employeeId_date: { employeeId: v.self, date: toDate(today) } },
     });
@@ -212,14 +236,14 @@ export class AttendanceService {
     const record = existing
       ? await this.prisma.db.attendanceRecord.update({
           where: { id: existing.id },
-          data: { status: 'P', checkIn: new Date(), source: 'WEB' },
+          data: { status: 'P', checkIn: now, source: 'WEB' },
         })
       : await this.prisma.db.attendanceRecord.create({
           data: {
             employeeId: v.self,
             date: toDate(today),
             status: 'P',
-            checkIn: new Date(),
+            checkIn: now,
             source: 'WEB',
           } as Prisma.AttendanceRecordUncheckedCreateInput,
         });
@@ -230,12 +254,13 @@ export class AttendanceService {
   async checkOut() {
     const v = await this.leave.viewer();
     if (!v.self) throw new BadRequestException('Your login is not linked to an employee record');
+    const now = new Date();
+    const cal = await this.calendar.load([v.self], addDays(todayIst(), -1), todayIst());
+    const workDay = cal.workDay(v.self, now);
     const existing = await this.prisma.db.attendanceRecord.findUnique({
-      where: { employeeId_date: { employeeId: v.self, date: toDate(todayIst()) } },
+      where: { employeeId_date: { employeeId: v.self, date: toDate(workDay) } },
     });
     if (!existing?.checkIn) throw new BadRequestException('Check in first');
-    const now = new Date();
-    const cal = await this.calendar.load([v.self], todayIst(), todayIst());
     const record = await this.prisma.db.attendanceRecord.update({
       where: { id: existing.id },
       data: {
@@ -247,7 +272,7 @@ export class AttendanceService {
       },
     });
     await this.audit.record('attendance.check_out', 'AttendanceRecord', record.id, {});
-    await this.creditCompOff(v.self, todayIst(), record.checkIn, record.checkOut);
+    await this.creditCompOff(v.self, workDay, record.checkIn, record.checkOut);
     return record;
   }
 
@@ -471,10 +496,11 @@ export class AttendanceService {
   }
 
   /** People on the register: everyone for HR, the team for managers, otherwise just yourself. */
-  private async visibleEmployees(v: Viewer, from: string, departmentId?: string) {
+  private async visibleEmployees(v: Viewer, from: string, departmentId?: string, teamId?: string) {
     const where: Prisma.EmployeeWhereInput = {
       OR: [{ status: { not: 'EXITED' } }, { dateOfExit: { gte: toDate(from) } }],
       ...(departmentId ? { departmentId } : {}),
+      ...(teamId ? { teams: { some: { teamId } } } : {}),
     };
     if (!v.manage && !v.readAll) where.id = { in: [...v.team, ...(v.self ? [v.self] : [])] };
     return this.prisma.db.employee.findMany({

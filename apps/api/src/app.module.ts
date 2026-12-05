@@ -16,6 +16,7 @@ import { AssessmentsModule } from './assessments/assessments.module';
 import { InboxModule } from './inbox/inbox.module';
 import { PoliciesModule } from './policies/policies.module';
 import { AttendanceModule } from './attendance/attendance.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthGuard } from './auth/auth.guard';
 import { AuthModule } from './auth/auth.module';
@@ -43,6 +44,7 @@ import { RolesModule } from './roles/roles.module';
     RolesModule,
     DocumentsModule,
     AttendanceModule,
+    NotificationsModule,
     AssetsModule,
     DashboardModule,
     ClaimsModule,

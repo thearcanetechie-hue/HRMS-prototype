@@ -539,6 +539,7 @@ export type ListLeaveQuery = z.infer<typeof listLeaveQuerySchema>;
 export const registerQuerySchema = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/, 'Use a month like 2026-10'),
   departmentId: z.string().uuid().optional(),
+  teamId: z.string().uuid().optional(),
 });
 export type RegisterQuery = z.infer<typeof registerQuerySchema>;
 
@@ -836,6 +837,8 @@ export const shiftSchema = z.object({
   halfDayMinutes: z.number().int().min(30).max(720).default(240),
   weeklyOffs: z.array(z.number().int().min(0).max(6)).max(6).default([0, 6]),
   isDefault: z.boolean().default(false),
+  /** FIXED hours, a NIGHT shift that ends the next morning, or FLEXIBLE (no late marks). */
+  kind: z.enum(['FIXED', 'NIGHT', 'FLEXIBLE']).default('FIXED'),
 });
 export type ShiftInput = z.infer<typeof shiftSchema>;
 export const updateShiftSchema = shiftSchema.partial();
@@ -850,8 +853,47 @@ export const holidaySchema = z.object({
   optional: z.boolean().default(false),
   /** Leave empty for every location. */
   locationId: z.string().uuid().nullish(),
+  /** EMERGENCY for a day off declared at short notice; people are told straight away. */
+  kind: z.enum(['NATIONAL', 'STATE', 'COMPANY', 'EMERGENCY']).default('COMPANY'),
+  /** For a state holiday: the state whose offices get the day off. */
+  state: z.string().trim().min(2).max(60).nullish(),
+  note: z.string().trim().max(300).nullish(),
 });
 export type HolidayInput = z.infer<typeof holidaySchema>;
+export const updateHolidaySchema = holidaySchema.partial();
+export type UpdateHolidayInput = z.infer<typeof updateHolidaySchema>;
+export const holidayPreloadSchema = z.object({
+  year: z.number().int().min(2000).max(2100),
+  /** States to add state holidays for; empty adds only the national list. */
+  states: z.array(z.string().trim().min(2).max(60)).max(40).default([]),
+});
+
+export const rotationSchema = z.object({
+  name: z.string().trim().min(2).max(60),
+  shiftIds: z.array(z.string().uuid()).min(2).max(8),
+  weeksPerShift: z.number().int().min(1).max(8).default(1),
+  startsOn: isoDate,
+});
+export type RotationInput = z.infer<typeof rotationSchema>;
+export const updateRotationSchema = rotationSchema.partial();
+export type UpdateRotationInput = z.infer<typeof updateRotationSchema>;
+
+export const teamSchema = z.object({
+  name: z.string().trim().min(2).max(60),
+  leadId: z.string().uuid().nullish(),
+  memberIds: z.array(z.string().uuid()).max(500).default([]),
+  lowAttendancePercent: z.number().int().min(1).max(100).nullish(),
+});
+export type TeamInput = z.infer<typeof teamSchema>;
+export const updateTeamSchema = teamSchema.partial();
+export type UpdateTeamInput = z.infer<typeof updateTeamSchema>;
+
+/** A CSV of punches from a device export or another system. */
+export const punchImportSchema = z.object({
+  csv: z.string().min(5).max(2_000_000),
+  deviceId: z.string().uuid().nullish(),
+});
+export type PunchImportInput = z.infer<typeof punchImportSchema>;
 
 export const regularisationSchema = z
   .object({

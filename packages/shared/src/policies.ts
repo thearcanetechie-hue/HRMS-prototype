@@ -33,6 +33,12 @@ export const attendancePolicySchema = z.object({
     .default({}),
   /** Let people check in and out from the web app (devices always work). */
   webCheckIn: z.boolean().default(true),
+  /** Below this attendance % in a month someone shows as low. Teams can set their own. */
+  lowAttendancePercent: z.number().int().min(1).max(100).default(75),
+  /** Reminders the day before a holiday: in the app, and by email. */
+  holidayReminders: z
+    .object({ inApp: z.boolean().default(true), email: z.boolean().default(true) })
+    .default({}),
 });
 export type AttendancePolicy = z.infer<typeof attendancePolicySchema>;
 

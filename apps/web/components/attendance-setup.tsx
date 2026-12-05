@@ -315,19 +315,43 @@ function FixDialog({ onDone }: { onDone: (m: string) => void }) {
 
 // ---------------------------------------------------------------- shifts
 
+export const SHIFT_KINDS: Record<
+  ShiftItem['kind'],
+  { label: string; caption: string; tone: BadgeTone }
+> = {
+  FIXED: { label: 'Fixed', caption: 'Same hours every working day', tone: 'neutral' },
+  NIGHT: { label: 'Night', caption: 'Starts in the evening, ends the next morning', tone: 'info' },
+  FLEXIBLE: {
+    label: 'Flexible',
+    caption: 'Any start time; only the hours worked count',
+    tone: 'success',
+  },
+};
+
 export function ShiftsCard({
   manage,
   onToast,
   onChanged,
+  addKind,
+  onAddHandled,
 }: {
   manage: boolean;
   onToast: (m: string) => void;
   onChanged: () => void;
+  /** Open the add dialog for this kind (from the shift options above the list). */
+  addKind?: ShiftItem['kind'] | null;
+  onAddHandled?: () => void;
 }) {
   const [shifts, setShifts] = useState<ShiftItem[] | null>(null);
-  const [dialog, setDialog] = useState<{ edit: ShiftItem | null } | { assign: ShiftItem } | null>(
-    null,
-  );
+  const [dialog, setDialog] = useState<
+    { edit: ShiftItem | null; kind?: ShiftItem['kind'] } | { assign: ShiftItem } | null
+  >(null);
+  useEffect(() => {
+    if (addKind) {
+      setDialog({ edit: null, kind: addKind });
+      onAddHandled?.();
+    }
+  }, [addKind, onAddHandled]);
   const load = useCallback(() => {
     api<ShiftItem[]>('/attendance/shifts')
       .then(setShifts)
@@ -365,10 +389,14 @@ export function ShiftsCard({
             >
               <div className="min-w-0 grow basis-56">
                 <div className="flex items-center gap-2 font-bold">
-                  {s.name} {s.isDefault && <Badge tone="accent">Default</Badge>}
+                  {s.name}{' '}
+                  <Badge tone={SHIFT_KINDS[s.kind].tone}>{SHIFT_KINDS[s.kind].label}</Badge>
+                  {s.isDefault && <Badge tone="accent">Default</Badge>}
                 </div>
                 <div className="text-[13px] text-muted-foreground">
-                  {s.startTime} – {s.endTime} · late after {s.graceMinutes} min · full day{' '}
+                  {s.startTime} – {s.endTime}
+                  {s.kind === 'NIGHT' ? ' (next day)' : ''}
+                  {s.kind === 'FLEXIBLE' ? '' : ` · late after ${s.graceMinutes} min`} · full day{' '}
                   {hours(s.fullDayMinutes)}
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-1">
@@ -430,18 +458,30 @@ export function ShiftsCard({
         </ul>
       )}
       <Dialog open={dialog !== null} onOpenChange={(o) => !o && setDialog(null)}>
-        {dialog && 'edit' in dialog && <ShiftDialog shift={dialog.edit} onDone={done} />}
+        {dialog && 'edit' in dialog && (
+          <ShiftDialog shift={dialog.edit} kind={dialog.kind} onDone={done} />
+        )}
         {dialog && 'assign' in dialog && <AssignDialog shift={dialog.assign} onDone={done} />}
       </Dialog>
     </Card>
   );
 }
 
-function ShiftDialog({ shift, onDone }: { shift: ShiftItem | null; onDone: (m: string) => void }) {
+function ShiftDialog({
+  shift,
+  kind,
+  onDone,
+}: {
+  shift: ShiftItem | null;
+  kind?: ShiftItem['kind'];
+  onDone: (m: string) => void;
+}) {
+  const startKind = shift?.kind ?? kind ?? 'FIXED';
   const [f, setF] = useState({
+    kind: startKind,
     name: shift?.name ?? '',
-    startTime: shift?.startTime ?? '09:30',
-    endTime: shift?.endTime ?? '18:30',
+    startTime: shift?.startTime ?? (startKind === 'NIGHT' ? '22:00' : '09:30'),
+    endTime: shift?.endTime ?? (startKind === 'NIGHT' ? '06:00' : '18:30'),
     graceMinutes: String(shift?.graceMinutes ?? 15),
     fullHours: String((shift?.fullDayMinutes ?? 480) / 60),
     halfHours: String((shift?.halfDayMinutes ?? 240) / 60),
@@ -464,6 +504,7 @@ function ShiftDialog({ shift, onDone }: { shift: ShiftItem | null; onDone: (m: s
           setBusy(true);
           setError('');
           const body = JSON.stringify({
+            kind: f.kind,
             name: f.name,
             startTime: f.startTime,
             endTime: f.endTime,
@@ -483,6 +524,35 @@ function ShiftDialog({ shift, onDone }: { shift: ShiftItem | null; onDone: (m: s
           }
         }}
       >
+        <div className="grid gap-2">
+          <span className="text-[13px] font-semibold text-muted-foreground">Type of shift</span>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(SHIFT_KINDS) as ShiftItem['kind'][]).map((k) => (
+              <Chip
+                key={k}
+                active={f.kind === k}
+                onClick={() =>
+                  setF((x) => ({
+                    ...x,
+                    kind: k,
+                    ...(k === 'NIGHT' && x.kind !== 'NIGHT'
+                      ? { startTime: '22:00', endTime: '06:00' }
+                      : {}),
+                    ...(k !== 'NIGHT' && x.kind === 'NIGHT'
+                      ? { startTime: '09:30', endTime: '18:30' }
+                      : {}),
+                  }))
+                }
+              >
+                {SHIFT_KINDS[k].label}
+              </Chip>
+            ))}
+          </div>
+          <p className="text-[13px] text-muted-foreground">
+            {SHIFT_KINDS[f.kind].caption}
+            {f.kind === 'NIGHT' && '. Punches after midnight count towards the night they started.'}
+          </p>
+        </div>
         <Field id="sh-name" label="Name">
           <Input
             id="sh-name"
@@ -511,7 +581,10 @@ function ShiftDialog({ shift, onDone }: { shift: ShiftItem | null; onDone: (m: s
               required
             />
           </Field>
-          <Field id="sh-grace" label="Late after (minutes)">
+          <Field
+            id="sh-grace"
+            label={f.kind === 'FLEXIBLE' ? 'Late after (not used)' : 'Late after (minutes)'}
+          >
             <Input
               id="sh-grace"
               type="number"
@@ -880,7 +953,8 @@ export function DevicesCard({
 
   const load = useCallback(() => {
     api<DeviceItem[]>('/attendance/devices')
-      .then(setDevices)
+      // CSV uploads are filed under a stand-in device; it isn't something to manage here.
+      .then((d) => setDevices(d.filter((x) => !x.serialNumber.startsWith('CSV-'))))
       .catch(() => setDevices([]));
     api<UnmatchedUser[]>('/attendance/devices/unmatched')
       .then(setUnmatched)
