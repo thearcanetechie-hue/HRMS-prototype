@@ -1,25 +1,57 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { DeviceInput, PunchBatchInput, UpdateDeviceInput } from '@hrms/shared';
+import { DeviceInput, PunchBatchInput, PunchImportInput, UpdateDeviceInput } from '@hrms/shared';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { requestContext, requireTenantId } from '../common/request-context';
 import { PrismaService } from '../prisma/prisma.service';
 import { AttendanceService } from './attendance.service';
-import { isoDay, todayIst, toDate } from './days';
+import { WorkCalendar, WorkCalendarService } from './calendar';
+import { addDays, todayIst, toDate } from './days';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const IST_MS = 5.5 * 3_600_000;
-/** The calendar day in India a punch belongs to. */
+/** The calendar day in India a punch falls on. */
 const istDay = (t: Date) => new Date(t.getTime() + IST_MS).toISOString().slice(0, 10);
+
+/** A punch time from a CSV cell: ISO, "2026-12-01 09:05" or "01/12/2026 09:05", India time. */
+export function parseStamp(raw: string): Date | null {
+  const s = raw.trim();
+  if (!s) return null;
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(s) && /\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const d = new Date(s);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const m =
+    /^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?$/i.exec(s) ?? null;
+  const dm = m
+    ? null
+    : /^(\d{1,2})[/-](\d{1,2})[/-](\d{4}) (\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?$/i.exec(s);
+  const parts = m
+    ? { y: m[1], mo: m[2], d: m[3], h: m[4], mi: m[5], se: m[6], ap: m[7] }
+    : dm
+      ? { y: dm[3], mo: dm[2], d: dm[1], h: dm[4], mi: dm[5], se: dm[6], ap: dm[7] }
+      : null;
+  if (!parts) return null;
+  let h = Number(parts.h);
+  if (parts.ap) h = (h % 12) + (parts.ap.toLowerCase() === 'pm' ? 12 : 0);
+  const pad = (v: string | number | undefined) => String(v ?? 0).padStart(2, '0');
+  const d = new Date(
+    `${parts.y}-${pad(parts.mo)}-${pad(parts.d)}T${pad(h)}:${pad(parts.mi)}:${pad(parts.se)}+05:30`,
+  );
+  return Number.isNaN(d.getTime()) ? null : d;
+}
 
 export interface IncomingPunch {
   userId: string;
+  /** Already known (a CSV row named by employee code); otherwise matched by userId. */
+  employeeId?: string;
   time: Date;
   direction: 'IN' | 'OUT' | 'UNKNOWN';
 }
@@ -38,7 +70,18 @@ export class DevicesService {
     private readonly prisma: PrismaService,
     private readonly attendance: AttendanceService,
     private readonly audit: AuditService,
+    private readonly calendar: WorkCalendarService,
   ) {}
+
+  /** A calendar covering the work days these punches can belong to. */
+  private async calendarFor(employeeIds: string[], times: Date[]) {
+    const days = times.map(istDay).sort();
+    return this.calendar.load(
+      [...new Set(employeeIds)],
+      addDays(days[0] ?? todayIst(), -1),
+      addDays(days[days.length - 1] ?? todayIst(), 1),
+    );
+  }
 
   // ---------- managing devices (HR) ----------
 
@@ -163,8 +206,12 @@ export class DevicesService {
       where: { deviceUserId, employeeId: null },
       data: { employeeId },
     });
-    const days = new Set(waiting.map((p) => istDay(p.punchedAt)));
-    for (const day of days) await this.rebuildDay(employeeId, day);
+    const cal = await this.calendarFor(
+      [employeeId],
+      waiting.map((p) => p.punchedAt),
+    );
+    const days = new Set(waiting.map((p) => cal.workDay(employeeId, p.punchedAt)));
+    for (const day of days) await this.rebuildDay(employeeId, day, cal);
     await this.audit.record('attendance.device_user_linked', 'Employee', employeeId, {
       deviceUserId,
     });
@@ -184,6 +231,122 @@ export class DevicesService {
       at: p.punchedAt.toISOString(),
       direction: p.direction,
       device: p.device.name,
+    }));
+  }
+
+  // ---------- CSV upload ----------
+
+  /** A per-workspace stand-in device that punches uploaded from a file are filed under. */
+  private async csvDevice() {
+    const tenantId = requireTenantId();
+    const serialNumber = `CSV-${tenantId}`.toUpperCase();
+    const found = await this.prisma.db.biometricDevice.findFirst({ where: { serialNumber } });
+    if (found) return found;
+    return this.prisma.db.biometricDevice.create({
+      data: { tenantId, name: 'CSV upload', serialNumber },
+    });
+  }
+
+  /**
+   * Reads punches from a CSV export (any device brand, or another system). Columns are found
+   * by their headings: the person (device user number or employee code), the time (or a date
+   * and a time column), and optionally the direction. Without headings the columns are taken
+   * as person, time, direction. Dates may be 2026-12-01 or 01/12/2026 (day first).
+   */
+  async importCsv(input: PunchImportInput) {
+    const device = input.deviceId
+      ? await this.prisma.db.biometricDevice.findUnique({ where: { id: input.deviceId } })
+      : await this.csvDevice();
+    if (!device) throw new NotFoundException('Device not found');
+    const lines = input.csv.split(/\r?\n/).filter((l) => l.trim());
+    if (!lines.length) throw new BadRequestException('The file is empty');
+    const sep = [',', '\t', ';'].sort(
+      (a, b) => lines[0]!.split(b).length - lines[0]!.split(a).length,
+    )[0]!;
+    const cellsOf = (l: string) => l.split(sep).map((c) => c.trim().replace(/^"|"$/g, ''));
+    const head = cellsOf(lines[0]!).map((h) => h.toLowerCase());
+    const hasHeader = !head.some((h) => /\d{1,4}[-/]\d{1,2}[-/]\d{1,4}/.test(h));
+    const col = (re: RegExp) => (hasHeader ? head.findIndex((h) => re.test(h)) : -1);
+    let idCol = col(/^(pin|user|userid|user id|employee|emp|code|employee code|id|badge)/);
+    let timeCol = col(/(date ?time|timestamp|punch|^time$|check)/);
+    const dateCol = col(/^date$/);
+    let dirCol = col(/(direction|in ?\/ ?out|type|status|state)/);
+    if (!hasHeader || idCol < 0) idCol = 0;
+    if (timeCol < 0 && dateCol < 0) timeCol = 1;
+    if (!hasHeader && dirCol < 0) dirCol = 2;
+
+    const errors: { line: number; message: string }[] = [];
+    const parsed: { ref: string; time: Date; direction: 'IN' | 'OUT' | 'UNKNOWN' }[] = [];
+    lines.slice(hasHeader ? 1 : 0).forEach((line, i) => {
+      const n = i + (hasHeader ? 2 : 1);
+      const c = cellsOf(line);
+      const ref = c[idCol] ?? '';
+      const stamp =
+        dateCol >= 0 && timeCol >= 0 && timeCol !== dateCol
+          ? `${c[dateCol] ?? ''} ${c[timeCol] ?? ''}`
+          : (c[timeCol >= 0 ? timeCol : dateCol] ?? '');
+      const time = parseStamp(stamp);
+      if (!ref) return errors.push({ line: n, message: 'No person' });
+      if (!time) return errors.push({ line: n, message: `Can’t read the time “${stamp}”` });
+      const d = (c[dirCol] ?? '').toLowerCase();
+      parsed.push({
+        ref,
+        time,
+        direction: /^(in|0|check ?in|c\/in)$/.test(d)
+          ? 'IN'
+          : /^(out|1|check ?out|c\/out)$/.test(d)
+            ? 'OUT'
+            : 'UNKNOWN',
+      });
+    });
+    if (!parsed.length)
+      throw new BadRequestException(errors[0]?.message ?? 'No punches found in the file');
+
+    // People can be named by their device user number or their employee code.
+    const refs = [...new Set(parsed.map((p) => p.ref))];
+    const people = await this.prisma.db.employee.findMany({
+      where: { OR: [{ biometricId: { in: refs } }, { employeeCode: { in: refs } }] },
+      select: { id: true, biometricId: true, employeeCode: true },
+    });
+    const resolve = (ref: string) =>
+      people.find((p) => p.biometricId === ref) ?? people.find((p) => p.employeeCode === ref);
+    const result = await this.receive(
+      device.id,
+      parsed.map((p) => {
+        const e = resolve(p.ref);
+        return {
+          userId: e ? (e.biometricId ?? e.employeeCode) : p.ref,
+          employeeId: e?.id,
+          time: p.time,
+          direction: p.direction,
+        };
+      }),
+    );
+    await this.audit.record('attendance.punches_imported', 'BiometricDevice', device.id, {
+      rows: parsed.length,
+      stored: result.stored,
+    });
+    return { ...result, skipped: errors.length, errors: errors.slice(0, 20) };
+  }
+
+  /** The latest punches from every device, for HR to see data arriving. */
+  async recent() {
+    const rows = await this.prisma.db.punch.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+      include: {
+        device: { select: { name: true } },
+        employee: { select: { id: true, firstName: true, lastName: true } },
+      },
+    });
+    return rows.map((p) => ({
+      id: p.id,
+      at: p.punchedAt.toISOString(),
+      receivedAt: p.createdAt.toISOString(),
+      direction: p.direction,
+      deviceUserId: p.deviceUserId,
+      device: p.device.name,
+      employee: p.employee,
     }));
   }
 
@@ -224,6 +387,7 @@ export class DevicesService {
       select: { id: true, biometricId: true },
     });
     const byUser = new Map(employees.map((e) => [e.biometricId!, e.id]));
+    for (const p of punches) if (p.employeeId) byUser.set(p.userId, p.employeeId);
     const res = await this.prisma.db.punch.createMany({
       data: punches.map((p) => ({
         tenantId,
@@ -239,14 +403,19 @@ export class DevicesService {
       where: { id: deviceId },
       data: { lastSeenAt: new Date() },
     });
+    const matched = punches.filter((p) => byUser.has(p.userId));
+    const cal = await this.calendarFor(
+      matched.map((p) => byUser.get(p.userId)!),
+      matched.map((p) => p.time),
+    );
     const days = new Set<string>();
-    for (const p of punches) {
-      const emp = byUser.get(p.userId);
-      if (emp) days.add(`${emp}|${istDay(p.time)}`);
+    for (const p of matched) {
+      const emp = byUser.get(p.userId)!;
+      days.add(`${emp}|${cal.workDay(emp, p.time)}`);
     }
     for (const key of days) {
       const [emp, day] = key.split('|') as [string, string];
-      await this.rebuildDay(emp, day);
+      await this.rebuildDay(emp, day, cal);
     }
     return {
       received: punches.length,
@@ -287,11 +456,14 @@ export class DevicesService {
     return out;
   }
 
-  /** Sets a day's check-in and check-out from the person's first and last punch that day. */
-  private async rebuildDay(employeeId: string, day: string) {
-    const from = new Date(toDate(day).getTime() - IST_MS);
+  /**
+   * Sets a work day's check-in and check-out from the person's first and last punch in it. A
+   * work day runs from one shift hand-over to the next, so night shifts stay in one day.
+   */
+  private async rebuildDay(employeeId: string, day: string, cal: WorkCalendar) {
+    const { from, to } = cal.window(employeeId, day);
     const punches = await this.prisma.db.punch.findMany({
-      where: { employeeId, punchedAt: { gte: from, lt: new Date(from.getTime() + 86_400_000) } },
+      where: { employeeId, punchedAt: { gte: from, lt: to } },
       orderBy: { punchedAt: 'asc' },
       select: { punchedAt: true, direction: true },
     });
@@ -301,11 +473,6 @@ export class DevicesService {
     // A single punch is a check-in unless the device said it was an exit.
     const checkIn = punches.length === 1 && first.direction === 'OUT' ? null : first.punchedAt;
     const checkOut = punches.length > 1 || first.direction === 'OUT' ? last.punchedAt : null;
-    await this.attendance.applyTimes(
-      employeeId,
-      isoDay(toDate(day)),
-      { checkIn, checkOut },
-      'BIOMETRIC',
-    );
+    await this.attendance.applyTimes(employeeId, day, { checkIn, checkOut }, 'BIOMETRIC');
   }
 }

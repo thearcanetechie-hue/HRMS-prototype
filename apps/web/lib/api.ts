@@ -284,7 +284,16 @@ export interface AttendanceRegister {
   today: string;
   closed: boolean;
   canMark: boolean;
-  holidays: { date: string; name: string; optional: boolean; location: string | null }[];
+  /** Below this attendance % a row is flagged low (the team's own cutoff, or the company's). */
+  lowAttendancePercent: number;
+  holidays: {
+    date: string;
+    name: string;
+    optional: boolean;
+    kind: HolidayKind;
+    state: string | null;
+    location: string | null;
+  }[];
   leaveTypes: Pick<LeaveType, 'id' | 'code' | 'name' | 'tone' | 'countsAsPresent' | 'active'>[];
   rows: {
     employee: {
@@ -297,6 +306,9 @@ export interface AttendanceRegister {
     cells: RegisterCell[];
     present: number;
     workingDays: number;
+    /** Present ÷ working days so far, or null before any working day. */
+    percent: number | null;
+    low: boolean;
     lates: number;
     latePenaltyDays: number;
   }[];
@@ -849,15 +861,113 @@ export interface ShiftItem {
   halfDayMinutes: number;
   weeklyOffs: number[];
   isDefault: boolean;
+  kind: 'FIXED' | 'NIGHT' | 'FLEXIBLE';
   people: number;
 }
+
+export interface RotationItem {
+  id: string;
+  name: string;
+  shiftIds: string[];
+  weeksPerShift: number;
+  startsOn: string;
+  people: number;
+  currentShiftId: string | null;
+}
+
+export interface AllocationRow {
+  id: string;
+  firstName: string;
+  lastName: string;
+  employeeCode: string;
+  shiftId: string | null;
+  rotationId: string | null;
+  department: Named | null;
+}
+
+export interface TeamItem {
+  id: string;
+  name: string;
+  leadId: string | null;
+  lead: { id: string; firstName: string; lastName: string } | null;
+  lowAttendancePercent: number | null;
+  memberIds: string[];
+  canEdit: boolean;
+}
+
+export interface NotificationItem {
+  id: string;
+  kind: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface RecentPunch {
+  id: string;
+  at: string;
+  receivedAt: string;
+  direction: 'IN' | 'OUT' | 'UNKNOWN';
+  deviceUserId: string;
+  device: string;
+  employee: { id: string; firstName: string; lastName: string } | null;
+}
+
+export interface CloseIssue {
+  kind: 'PENDING_LEAVE' | 'PENDING_FIX' | 'NO_CHECKOUT' | 'UNMATCHED_PUNCHES' | 'UNMARKED';
+  severity: 'error' | 'warning';
+  employeeId: string | null;
+  text: string;
+}
+
+export interface CloseReviewRow {
+  employee: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    employeeCode: string;
+    department: Named | null;
+  };
+  workingDays: number;
+  present: number;
+  absent: number;
+  halfDays: number;
+  leave: number;
+  unpaidLeave: number;
+  unmarked: number;
+  lates: number;
+  latePenaltyDays: number;
+  lopDays: number;
+}
+
+export interface CloseStatus {
+  month: string;
+  status: 'OPEN' | 'CLOSED';
+  closedAt: string | null;
+  canClose: boolean;
+  unmarkedAs: 'A' | 'P';
+  unmarkedDays: number;
+  issues: CloseIssue[];
+  review: CloseReviewRow[];
+  errors: number;
+  payroll: { id: string; status: string } | null;
+}
+
+export type HolidayKind = 'NATIONAL' | 'STATE' | 'COMPANY' | 'EMERGENCY';
 
 export interface HolidayItem {
   id: string;
   date: string;
   name: string;
   optional: boolean;
+  kind: HolidayKind;
+  state: string | null;
+  note: string | null;
+  locationId: string | null;
   location: Named | null;
+  remindedAt: string | null;
 }
 
 export interface FixRequest {

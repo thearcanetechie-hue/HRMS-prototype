@@ -20,8 +20,17 @@ import {
   DecideRegularisationInput,
   deviceSchema,
   DeviceInput,
+  holidayPreloadSchema,
   holidaySchema,
   HolidayInput,
+  punchImportSchema,
+  PunchImportInput,
+  rotationSchema,
+  RotationInput,
+  updateHolidaySchema,
+  UpdateHolidayInput,
+  updateRotationSchema,
+  UpdateRotationInput,
   mapDeviceUserSchema,
   punchBatchSchema,
   PunchBatchInput,
@@ -51,6 +60,10 @@ const fixQuery = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform((v) => v === 'true'),
+});
+const rotationAssignSchema = z.object({
+  rotationId: z.string().uuid().nullable(),
+  employeeIds: z.array(z.string().uuid()).min(1).max(500),
 });
 const punchQuery = z.object({
   employeeId: z.string().uuid(),
@@ -106,7 +119,72 @@ export class AttendanceSetupController {
     return this.setup.assignShift(id, body.employeeIds);
   }
 
+  @Get('shifts/allocation')
+  @RequirePermissions('attendance.manage')
+  allocation() {
+    return this.setup.allocation();
+  }
+
+  // ---------- rotating rosters ----------
+
+  @Get('rotations')
+  rotations() {
+    return this.setup.rotations();
+  }
+
+  @Post('rotations')
+  @RequirePermissions('attendance.manage')
+  createRotation(@Body(new ZodPipe(rotationSchema)) body: RotationInput) {
+    return this.setup.createRotation(body);
+  }
+
+  @Patch('rotations/:id')
+  @RequirePermissions('attendance.manage')
+  updateRotation(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(updateRotationSchema)) body: UpdateRotationInput,
+  ) {
+    return this.setup.updateRotation(id, body);
+  }
+
+  @Delete('rotations/:id')
+  @RequirePermissions('attendance.manage')
+  @HttpCode(204)
+  deleteRotation(@Param('id', ParseUUIDPipe) id: string) {
+    return this.setup.deleteRotation(id);
+  }
+
+  @Post('rotations/assign')
+  @RequirePermissions('attendance.manage')
+  @HttpCode(200)
+  assignRotation(
+    @Body(new ZodPipe(rotationAssignSchema)) body: z.infer<typeof rotationAssignSchema>,
+  ) {
+    return this.setup.assignRotation(body.rotationId, body.employeeIds);
+  }
+
   // ---------- holidays ----------
+
+  @Get('holidays/states')
+  holidayStates() {
+    return this.setup.holidayStates();
+  }
+
+  @Post('holidays/preload')
+  @RequirePermissions('attendance.manage')
+  @HttpCode(200)
+  preload(@Body(new ZodPipe(holidayPreloadSchema)) body: z.infer<typeof holidayPreloadSchema>) {
+    return this.setup.preload(body.year, body.states);
+  }
+
+  @Patch('holidays/:id')
+  @RequirePermissions('attendance.manage')
+  updateHoliday(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(updateHolidaySchema)) body: UpdateHolidayInput,
+  ) {
+    return this.setup.updateHoliday(id, body);
+  }
 
   @Get('holidays')
   holidays(@Query(new ZodPipe(yearQuery)) q: z.infer<typeof yearQuery>) {
@@ -208,6 +286,19 @@ export class AttendanceSetupController {
   @HttpCode(200)
   mapUser(@Body(new ZodPipe(mapDeviceUserSchema)) body: z.infer<typeof mapDeviceUserSchema>) {
     return this.devices.mapUser(body.deviceUserId, body.employeeId);
+  }
+
+  @Post('punches/import')
+  @RequirePermissions('attendance.manage')
+  @HttpCode(200)
+  importPunches(@Body(new ZodPipe(punchImportSchema)) body: PunchImportInput) {
+    return this.devices.importCsv(body);
+  }
+
+  @Get('punches/recent')
+  @RequirePermissions('attendance.manage')
+  recentPunches() {
+    return this.devices.recent();
   }
 
   @Get('punches')

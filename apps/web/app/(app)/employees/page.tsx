@@ -45,7 +45,7 @@ function Employees() {
   const full = can('employee.read');
   const manage = can('employee.manage');
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(params.get('q') ?? '');
   const [status, setStatus] = useState<Status | ''>('');
   const [departmentId, setDepartmentId] = useState('');
   const [page, setPage] = useState(1);

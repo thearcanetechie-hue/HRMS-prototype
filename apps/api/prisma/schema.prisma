@@ -63,86 +63,90 @@ model Tenant {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
-  users         User[]
-  roles         Role[]
-  employees     Employee[]
-  departments   Department[]
-  designations  Designation[]
-  locations     Location[]
-  legalEntities LegalEntity[]
-  auditLogs     AuditLog[]
-  documents     Document[]
-  folders       DocumentFolder[]
-  checklistTemplates ChecklistTemplate[]
-  checklists    EmployeeChecklist[]
-  leaveTypes    LeaveType[]
-  leaveRequests LeaveRequest[]
-  attendance    AttendanceRecord[]
-  assets        Asset[]
-  assetEvents   AssetEvent[]
-  overtime      OvertimeRequest[]
-  expenses      ExpenseClaim[]
-  claimCategories ClaimCategory[]
-  salaries      SalaryStructure[]
-  payrollRuns   PayrollRun[]
-  payslips      Payslip[]
-  filings       ComplianceFiling[]
-  goals         Goal[]
-  reviewCycles  ReviewCycle[]
-  reviews       Review[]
-  kudos         Kudos[]
-  courses       Course[]
-  courseSessions CourseSession[]
-  enrollments   Enrollment[]
-  posts         Post[]
-  postReactions PostReaction[]
-  postComments  PostComment[]
-  eventRsvps    EventRsvp[]
-  polls         Poll[]
-  pollOptions   PollOption[]
-  pollVotes     PollVote[]
-  pulseSurveys  PulseSurvey[]
-  pulseParticipants PulseParticipant[]
-  pulseResponses PulseResponse[]
-  conversations Conversation[]
-  conversationMembers ConversationMember[]
-  messages      Message[]
-  shifts        Shift[]
-  holidays      Holiday[]
-  regularisations AttendanceRegularisation[]
-  biometricDevices BiometricDevice[]
-  punches       Punch[]
-  leaveLedger   LeaveLedger[]
-  leaveYearCloses LeaveYearClose[]
-  attendanceMonths AttendanceMonth[]
-  policies      Policy[]
-  taxDeclarations TaxDeclaration[]
-  payItems      PayItem[]
-  settlements   Settlement[]
-  savedReports  SavedReport[]
-  webhooks      WebhookEndpoint[]
-  webhookDeliveries WebhookDelivery[]
-  apiKeys       ApiKey[]
-  assessments   Assessment[]
-  assessmentQuestions AssessmentQuestion[]
+  users                 User[]
+  roles                 Role[]
+  employees             Employee[]
+  departments           Department[]
+  designations          Designation[]
+  locations             Location[]
+  legalEntities         LegalEntity[]
+  auditLogs             AuditLog[]
+  documents             Document[]
+  folders               DocumentFolder[]
+  checklistTemplates    ChecklistTemplate[]
+  checklists            EmployeeChecklist[]
+  leaveTypes            LeaveType[]
+  leaveRequests         LeaveRequest[]
+  attendance            AttendanceRecord[]
+  assets                Asset[]
+  assetEvents           AssetEvent[]
+  overtime              OvertimeRequest[]
+  expenses              ExpenseClaim[]
+  claimCategories       ClaimCategory[]
+  salaries              SalaryStructure[]
+  payrollRuns           PayrollRun[]
+  payslips              Payslip[]
+  filings               ComplianceFiling[]
+  goals                 Goal[]
+  reviewCycles          ReviewCycle[]
+  reviews               Review[]
+  kudos                 Kudos[]
+  courses               Course[]
+  courseSessions        CourseSession[]
+  enrollments           Enrollment[]
+  posts                 Post[]
+  postReactions         PostReaction[]
+  postComments          PostComment[]
+  eventRsvps            EventRsvp[]
+  polls                 Poll[]
+  pollOptions           PollOption[]
+  pollVotes             PollVote[]
+  pulseSurveys          PulseSurvey[]
+  pulseParticipants     PulseParticipant[]
+  pulseResponses        PulseResponse[]
+  conversations         Conversation[]
+  conversationMembers   ConversationMember[]
+  messages              Message[]
+  shifts                Shift[]
+  holidays              Holiday[]
+  regularisations       AttendanceRegularisation[]
+  biometricDevices      BiometricDevice[]
+  punches               Punch[]
+  leaveLedger           LeaveLedger[]
+  leaveYearCloses       LeaveYearClose[]
+  attendanceMonths      AttendanceMonth[]
+  policies              Policy[]
+  taxDeclarations       TaxDeclaration[]
+  payItems              PayItem[]
+  settlements           Settlement[]
+  savedReports          SavedReport[]
+  webhooks              WebhookEndpoint[]
+  webhookDeliveries     WebhookDelivery[]
+  apiKeys               ApiKey[]
+  assessments           Assessment[]
+  assessmentQuestions   AssessmentQuestion[]
   assessmentAssignments AssessmentAssignment[]
-  assessmentAttempts AssessmentAttempt[]
-  assessmentResponses AssessmentResponse[]
-  customFieldDefs CustomFieldDef[]
+  assessmentAttempts    AssessmentAttempt[]
+  assessmentResponses   AssessmentResponse[]
+  customFieldDefs       CustomFieldDef[]
+  shiftRotations        ShiftRotation[]
+  teams                 Team[]
+  teamMembers           TeamMember[]
+  notifications         Notification[]
 }
 
 model User {
-  id           String     @id @default(uuid()) @db.Uuid
-  tenantId     String     @db.Uuid
-  email        String
-  passwordHash String?
-  fullName     String
-  status       UserStatus @default(ACTIVE)
-  lastLoginAt  DateTime?
+  id                String     @id @default(uuid()) @db.Uuid
+  tenantId          String     @db.Uuid
+  email             String
+  passwordHash      String?
+  fullName          String
+  status            UserStatus @default(ACTIVE)
+  lastLoginAt       DateTime?
   emailVerifiedAt   DateTime?
   passwordChangedAt DateTime?
   /// Wrong passwords in a row; reset on success. Too many locks the login for a while.
-  failedLogins      Int       @default(0)
+  failedLogins      Int        @default(0)
   lockedUntil       DateTime?
   /// Authenticator app (TOTP) secret, encrypted; set when two-step sign-in is on.
   mfaSecretEnc      String?
@@ -151,20 +155,21 @@ model User {
   mfaLastStep       Int?
   termsAcceptedAt   DateTime?
   termsVersion      String?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
 
-  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  roles       UserRole[]
-  sessions    Session[]
-  employee    Employee?
-  invitations Invitation[]
-  authTokens  AuthToken[]
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  roles         UserRole[]
+  sessions      Session[]
+  employee      Employee?
+  invitations   Invitation[]
+  authTokens    AuthToken[]
   recoveryCodes RecoveryCode[]
-  identities  ExternalIdentity[]
-  savedReports SavedReport[]
-  webhooks     WebhookEndpoint[]
-  apiKeys      ApiKey[]
+  identities    ExternalIdentity[]
+  savedReports  SavedReport[]
+  webhooks      WebhookEndpoint[]
+  apiKeys       ApiKey[]
+  notifications Notification[]
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -202,20 +207,20 @@ model UserRole {
 
 /// Refresh-token sessions. Only a SHA-256 hash of the token is stored; tokens rotate on every refresh.
 model Session {
-  id        String    @id @default(uuid()) @db.Uuid
-  tenantId  String    @db.Uuid
-  userId    String    @db.Uuid
-  tokenHash String    @unique
-  expiresAt DateTime
-  revokedAt DateTime?
-  userAgent String?
-  ip        String?
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  userAgent  String?
+  ip         String?
   /// "Keep me signed in": false makes a browser-session cookie with a short lifetime.
-  persistent Boolean  @default(true)
+  persistent Boolean   @default(true)
   /// The first session of a chain of refreshes, so a device keeps one identity.
-  familyId  String?   @db.Uuid
-  lastUsedAt DateTime @default(now())
-  createdAt DateTime  @default(now())
+  familyId   String?   @db.Uuid
+  lastUsedAt DateTime  @default(now())
+  createdAt  DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -250,7 +255,7 @@ model Location {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   employees Employee[]
   holidays  Holiday[]
   devices   BiometricDevice[]
@@ -308,6 +313,8 @@ model Employee {
   designationId  String?        @db.Uuid
   locationId     String?        @db.Uuid
   shiftId        String?        @db.Uuid
+  /// A rotating roster overrides the fixed shift while set.
+  rotationId     String?        @db.Uuid
   /// The person's user number on biometric devices.
   biometricId    String?
   legalEntityId  String?        @db.Uuid
@@ -317,46 +324,51 @@ model Employee {
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
-  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  user        User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
-  department  Department?      @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  designation Designation?     @relation(fields: [designationId], references: [id], onDelete: SetNull)
-  location    Location?        @relation(fields: [locationId], references: [id], onDelete: SetNull)
-  shift       Shift?           @relation(fields: [shiftId], references: [id], onDelete: SetNull)
-  legalEntity LegalEntity?     @relation(fields: [legalEntityId], references: [id], onDelete: SetNull)
-  manager     Employee?        @relation("Reports", fields: [managerId], references: [id], onDelete: SetNull)
-  reports     Employee[]       @relation("Reports")
-  profile     EmployeeProfile?
-  documents   Document[]
-  checklists  EmployeeChecklist[]
-  leaveRequests LeaveRequest[]
-  attendance  AttendanceRecord[]
-  assets      Asset[]
-  overtime    OvertimeRequest[]
-  expenses    ExpenseClaim[]
-  salaries    SalaryStructure[]
-  payslips    Payslip[]
-  goals       Goal[]
-  reviews     Review[]          @relation("Reviewee")
-  reviewsGiven Review[]         @relation("Reviewer")
-  kudosSent   Kudos[]           @relation("KudosFrom")
-  kudosReceived Kudos[]         @relation("KudosTo")
-  coursesLed    Course[]          @relation("CourseLead")
-  enrollments   Enrollment[]
-  posts         Post[]
-  postReactions PostReaction[]
-  postComments  PostComment[]
-  eventRsvps    EventRsvp[]
-  pollVotes     PollVote[]
-  pulseParticipations PulseParticipant[]
-  regularisations AttendanceRegularisation[]
-  punches       Punch[]
-  leaveLedger   LeaveLedger[]
-  taxDeclarations TaxDeclaration[]
-  payItems      PayItem[]
-  settlement    Settlement[]
-  conversations ConversationMember[]
-  messages      Message[]
+  tenant                Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user                  User?                      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  department            Department?                @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  designation           Designation?               @relation(fields: [designationId], references: [id], onDelete: SetNull)
+  location              Location?                  @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  shift                 Shift?                     @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  rotation              ShiftRotation?             @relation(fields: [rotationId], references: [id], onDelete: SetNull)
+  teamsLed              Team[]                     @relation("TeamLead")
+  teams                 TeamMember[]
+  legalEntity           LegalEntity?               @relation(fields: [legalEntityId], references: [id], onDelete: SetNull)
+  manager               Employee?                  @relation("Reports", fields: [managerId], references: [id], onDelete: SetNull)
+  reports               Employee[]                 @relation("Reports")
+  profile               EmployeeProfile?
+  documents             Document[]
+  checklists            EmployeeChecklist[]
+  leaveRequests         LeaveRequest[]
+  attendance            AttendanceRecord[]
+  assets                Asset[]
+  overtime              OvertimeRequest[]
+  expenses              ExpenseClaim[]
+  salaries              SalaryStructure[]
+  payslips              Payslip[]
+  goals                 Goal[]
+  reviews               Review[]                   @relation("Reviewee")
+  reviewsGiven          Review[]                   @relation("Reviewer")
+  kudosSent             Kudos[]                    @relation("KudosFrom")
+  kudosReceived         Kudos[]                    @relation("KudosTo")
+  coursesLed            Course[]                   @relation("CourseLead")
+  enrollments           Enrollment[]
+  posts                 Post[]
+  postReactions         PostReaction[]
+  postComments          PostComment[]
+  eventRsvps            EventRsvp[]
+  pollVotes             PollVote[]
+  pulseParticipations   PulseParticipant[]
+  regularisations       AttendanceRegularisation[]
+  punches               Punch[]
+  leaveLedger           LeaveLedger[]
+  taxDeclarations       TaxDeclaration[]
+  payItems              PayItem[]
+  settlement            Settlement[]
+  conversations         ConversationMember[]
+  messages              Message[]
+  assessmentAssignments AssessmentAssignment[]
+  assessmentAttempts    AssessmentAttempt[]
 
   @@unique([tenantId, employeeCode])
   @@unique([tenantId, biometricId])
@@ -364,8 +376,6 @@ model Employee {
   @@index([tenantId, status])
   @@index([tenantId, departmentId])
   @@index([managerId])
-  assessmentAssignments AssessmentAssignment[]
-  assessmentAttempts AssessmentAttempt[]
 }
 
 /// Personal, statutory and bank details. Identifier columns ending in Enc hold
@@ -643,22 +653,22 @@ model LeaveType {
 }
 
 model LeaveRequest {
-  id           String      @id @default(uuid()) @db.Uuid
-  tenantId     String      @db.Uuid
-  employeeId   String      @db.Uuid
-  leaveTypeId  String      @db.Uuid
-  startDate    DateTime    @db.Date
-  endDate      DateTime    @db.Date
-  halfDay      Boolean     @default(false)
+  id            String      @id @default(uuid()) @db.Uuid
+  tenantId      String      @db.Uuid
+  employeeId    String      @db.Uuid
+  leaveTypeId   String      @db.Uuid
+  startDate     DateTime    @db.Date
+  endDate       DateTime    @db.Date
+  halfDay       Boolean     @default(false)
   /// Working days (Monday to Friday) the request covers; 0.5 for a half day.
-  days         Decimal     @db.Decimal(5, 1)
-  reason       String?
-  status       LeaveStatus @default(PENDING)
-  requestedById String?    @db.Uuid
-  decidedById  String?     @db.Uuid
-  decidedAt    DateTime?
-  decisionNote String?
-  createdAt    DateTime    @default(now())
+  days          Decimal     @db.Decimal(5, 1)
+  reason        String?
+  status        LeaveStatus @default(PENDING)
+  requestedById String?     @db.Uuid
+  decidedById   String?     @db.Uuid
+  decidedAt     DateTime?
+  decisionNote  String?
+  createdAt     DateTime    @default(now())
 
   tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   employee  Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
@@ -670,19 +680,19 @@ model LeaveRequest {
 
 /// One person's attendance for one day: a check-in from the web or a biometric device, or HR's mark.
 model AttendanceRecord {
-  id          String           @id @default(uuid()) @db.Uuid
-  tenantId    String           @db.Uuid
-  employeeId  String           @db.Uuid
-  date        DateTime         @db.Date
+  id         String           @id @default(uuid()) @db.Uuid
+  tenantId   String           @db.Uuid
+  employeeId String           @db.Uuid
+  date       DateTime         @db.Date
   /// P (present), A (absent) or HD (half day).
-  status      String
-  checkIn     DateTime?
-  checkOut    DateTime?
-  source      AttendanceSource @default(WEB)
-  note        String?
-  markedById  String?          @db.Uuid
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  status     String
+  checkIn    DateTime?
+  checkOut   DateTime?
+  source     AttendanceSource @default(WEB)
+  note       String?
+  markedById String?          @db.Uuid
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
 
   tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
@@ -879,50 +889,50 @@ model PayrollRun {
 }
 
 model Payslip {
-  id           String   @id @default(uuid()) @db.Uuid
-  tenantId     String   @db.Uuid
-  runId        String   @db.Uuid
-  employeeId   String   @db.Uuid
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @db.Uuid
+  runId          String    @db.Uuid
+  employeeId     String    @db.Uuid
   /// [{ key, label, amount, kind }]
-  lines        Json
-  gross        Int
-  deductions   Int
-  net          Int
-  pf           Int      @default(0)
-  esi          Int      @default(0)
-  pt           Int      @default(0)
-  tds          Int      @default(0)
-  employerPf   Int      @default(0)
-  employerEsi  Int      @default(0)
-  reimbursements Int    @default(0)
-  payableDays  Decimal  @db.Decimal(5, 1)
-  daysInMonth  Int
-  lopDays      Decimal  @default(0) @db.Decimal(5, 1)
-  overtimeHours Decimal @default(0) @db.Decimal(5, 1)
+  lines          Json
+  gross          Int
+  deductions     Int
+  net            Int
+  pf             Int       @default(0)
+  esi            Int       @default(0)
+  pt             Int       @default(0)
+  tds            Int       @default(0)
+  employerPf     Int       @default(0)
+  employerEsi    Int       @default(0)
+  reimbursements Int       @default(0)
+  payableDays    Decimal   @db.Decimal(5, 1)
+  daysInMonth    Int
+  lopDays        Decimal   @default(0) @db.Decimal(5, 1)
+  overtimeHours  Decimal   @default(0) @db.Decimal(5, 1)
   /// Statutory detail for returns and challans.
-  taxableIncome Int     @default(0)
-  annualTax     Int     @default(0)
-  regime        TaxRegime @default(NEW)
-  eps           Int     @default(0)
-  edli          Int     @default(0)
-  pfAdmin       Int     @default(0)
-  pfWages       Int     @default(0)
-  epsWages      Int     @default(0)
-  esiWages      Int     @default(0)
-  lwf           Int     @default(0)
-  employerLwf   Int     @default(0)
-  bonus         Int     @default(0)
+  taxableIncome  Int       @default(0)
+  annualTax      Int       @default(0)
+  regime         TaxRegime @default(NEW)
+  eps            Int       @default(0)
+  edli           Int       @default(0)
+  pfAdmin        Int       @default(0)
+  pfWages        Int       @default(0)
+  epsWages       Int       @default(0)
+  esiWages       Int       @default(0)
+  lwf            Int       @default(0)
+  employerLwf    Int       @default(0)
+  bonus          Int       @default(0)
   /// The salary structure used, and arrears this payslip settled for earlier months.
-  salaryId      String? @db.Uuid
-  arrearsPaid   Json    @default("[]")
-  payItemIds    String[] @db.Uuid
-  encashmentIds String[] @db.Uuid
+  salaryId       String?   @db.Uuid
+  arrearsPaid    Json      @default("[]")
+  payItemIds     String[]  @db.Uuid
+  encashmentIds  String[]  @db.Uuid
   /// [{ tag, reason, tone }] things HR should check before locking.
-  flags        Json     @default("[]")
-  reviewed     Boolean  @default(false)
+  flags          Json      @default("[]")
+  reviewed       Boolean   @default(false)
   /// Claims and overtime this payslip pays, marked paid when the run is paid.
-  claimIds     String[] @db.Uuid
-  overtimeIds  String[] @db.Uuid
+  claimIds       String[]  @db.Uuid
+  overtimeIds    String[]  @db.Uuid
 
   tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   run      PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
@@ -989,12 +999,12 @@ model Goal {
 }
 
 model ReviewCycle {
-  id        String   @id @default(uuid()) @db.Uuid
-  tenantId  String   @db.Uuid
+  id        String    @id @default(uuid()) @db.Uuid
+  tenantId  String    @db.Uuid
   name      String
-  closesOn  DateTime @db.Date
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now())
+  closesOn  DateTime  @db.Date
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
   closedAt  DateTime?
 
   tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1079,9 +1089,9 @@ model Course {
   department  Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   sessions    CourseSession[]
   enrollments Enrollment[]
+  assessments Assessment[]
 
   @@index([tenantId, startsOn])
-  assessments  Assessment[]
 }
 
 model CourseSession {
@@ -1352,22 +1362,24 @@ model Message {
 
 /// Working hours and weekly offs. One shift per workspace is the default for anyone not assigned.
 model Shift {
-  id             String   @id @default(uuid()) @db.Uuid
-  tenantId       String   @db.Uuid
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @db.Uuid
   name           String
   /// Local time in India, "09:30".
   startTime      String
   endTime        String
   /// Check-ins up to this many minutes after the start are on time.
-  graceMinutes   Int      @default(15)
+  graceMinutes   Int       @default(15)
   /// Minutes worked for a full day and for a half day.
-  fullDayMinutes Int      @default(480)
-  halfDayMinutes Int      @default(240)
+  fullDayMinutes Int       @default(480)
+  halfDayMinutes Int       @default(240)
   /// Days of the week off: 0 Sunday to 6 Saturday.
-  weeklyOffs     Int[]    @default([0, 6])
-  isDefault      Boolean  @default(false)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  weeklyOffs     Int[]     @default([0, 6])
+  isDefault      Boolean   @default(false)
+  /// Fixed hours, a night shift that ends the next morning, or flexible hours (no late marks).
+  kind           ShiftKind @default(FIXED)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   employees Employee[]
@@ -1377,14 +1389,21 @@ model Shift {
 
 /// A public holiday. With a location it applies only to people at that location.
 model Holiday {
-  id         String    @id @default(uuid()) @db.Uuid
-  tenantId   String    @db.Uuid
-  date       DateTime  @db.Date
+  id         String      @id @default(uuid()) @db.Uuid
+  tenantId   String      @db.Uuid
+  date       DateTime    @db.Date
   name       String
   /// Optional (restricted) holidays are listed but not days off.
-  optional   Boolean   @default(false)
-  locationId String?   @db.Uuid
-  createdAt  DateTime  @default(now())
+  optional   Boolean     @default(false)
+  locationId String?     @db.Uuid
+  /// National, a state's own, the company's, or declared at short notice.
+  kind       HolidayKind @default(COMPANY)
+  /// For state holidays: the state whose offices get the day (matches Location.state).
+  state      String?
+  note       String?
+  /// When the reminder went out (the day before), so it goes once.
+  remindedAt DateTime?
+  createdAt  DateTime    @default(now())
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   location Location? @relation(fields: [locationId], references: [id], onDelete: Cascade)
@@ -1509,13 +1528,13 @@ model LeaveLedger {
 
 /// A leave year closed by HR: carry forward written, the rest lapsed or encashed.
 model LeaveYearClose {
-  id          String   @id @default(uuid()) @db.Uuid
-  tenantId    String   @db.Uuid
-  year        Int
-  encashed    Boolean  @default(false)
-  summary     Json     @default("{}")
-  closedById  String?  @db.Uuid
-  createdAt   DateTime @default(now())
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @db.Uuid
+  year       Int
+  encashed   Boolean  @default(false)
+  summary    Json     @default("{}")
+  closedById String?  @db.Uuid
+  createdAt  DateTime @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -1671,16 +1690,16 @@ enum AuthTokenKind {
 /// Single-use tokens sent by email (verify, reset) or held during a two-step sign-in.
 /// Only a SHA-256 hash is stored.
 model AuthToken {
-  id        String        @id @default(uuid()) @db.Uuid
-  tenantId  String        @db.Uuid
-  userId    String        @db.Uuid
-  kind      AuthTokenKind
-  tokenHash String        @unique
+  id         String        @id @default(uuid()) @db.Uuid
+  tenantId   String        @db.Uuid
+  userId     String        @db.Uuid
+  kind       AuthTokenKind
+  tokenHash  String        @unique
   /// Two-step sign-in: whether to keep the session after the code is entered.
-  persistent Boolean      @default(true)
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime      @default(now())
+  persistent Boolean       @default(true)
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime      @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -2015,4 +2034,88 @@ model CustomFieldDef {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, key])
+}
+
+enum ShiftKind {
+  FIXED
+  NIGHT
+  FLEXIBLE
+}
+
+/// A rotating roster: people on it work each shift in turn, changing every few weeks.
+model ShiftRotation {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @db.Uuid
+  name          String
+  /// Shifts in the order they rotate.
+  shiftIds      String[] @db.Uuid
+  weeksPerShift Int      @default(1)
+  /// The Monday the first shift in the list starts.
+  startsOn      DateTime @db.Date
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employees Employee[]
+
+  @@unique([tenantId, name])
+}
+
+enum HolidayKind {
+  NATIONAL
+  STATE
+  COMPANY
+  EMERGENCY
+}
+
+/// A group of people that managers or HR set up to follow attendance together.
+model Team {
+  id                   String   @id @default(uuid()) @db.Uuid
+  tenantId             String   @db.Uuid
+  name                 String
+  leadId               String?  @db.Uuid
+  /// Below this attendance % someone shows as low; empty uses the company setting.
+  lowAttendancePercent Int?
+  createdById          String?  @db.Uuid
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lead    Employee?    @relation("TeamLead", fields: [leadId], references: [id], onDelete: SetNull)
+  members TeamMember[]
+
+  @@unique([tenantId, name])
+}
+
+model TeamMember {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @db.Uuid
+  teamId     String   @db.Uuid
+  employeeId String   @db.Uuid
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  team     Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, employeeId])
+  @@index([employeeId])
+}
+
+/// In-app notifications shown under the bell in the top bar.
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  tenantId  String    @db.Uuid
+  userId    String    @db.Uuid
+  kind      String
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
 }
