@@ -17,6 +17,8 @@ import {
   LogOut,
   Menu as MenuIcon,
   Network,
+  Pin,
+  PinOff,
   Plug,
   MailWarning,
   ShieldCheck,
@@ -31,7 +33,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Logo } from '@/components/logo';
 import { NotificationsMenu } from '@/components/notifications';
 import { ThemeToggle } from '@/components/theme';
@@ -232,10 +234,42 @@ function TopSearch() {
   );
 }
 
+const PIN_KEY = 'hrms.menu-pinned';
+
+/** Whether the menu is pinned beside the page, remembered on this browser. */
+function usePinned() {
+  const [value, setValue] = useState(false);
+  useEffect(() => setValue(localStorage.getItem(PIN_KEY) === '1'), []);
+  const set = useRef((v: boolean) => {
+    setValue(v);
+    localStorage.setItem(PIN_KEY, v ? '1' : '0');
+  }).current;
+  return { value, set };
+}
+
+/** Wide enough to keep the menu beside the page. */
+function useWide() {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const update = () => setWide(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+  return wide;
+}
+
 function Shell({ children }: { children: ReactNode }) {
   const { me, can } = useSession();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const pinned = usePinned();
+  const wide = useWide();
+  // A pinned menu sits beside the page on wide screens; on phones it stays a drawer.
+  const docked = pinned.value && wide;
+  const shown = open || docked;
+  const asideRef = useRef<HTMLElement>(null);
   const [counts, setCounts] = useState({ unread: 0, approvals: 0 });
 
   // Unread messages and approvals waiting on the caller, refreshed on each page change.
@@ -246,6 +280,35 @@ function Shell({ children }: { children: ReactNode }) {
   }, [pathname]);
   const inboxCount = counts.unread + counts.approvals;
   const router = useRouter();
+  // The menu drawer closes when you move to another page or press Escape.
+  // The short wait lets a double-click on a menu link still pin the menu.
+  useEffect(() => {
+    const t = setTimeout(() => setOpen(false), 350);
+    return () => clearTimeout(t);
+  }, [pathname]);
+  // Double-click the menu to pin it beside the page; double-click anywhere else to fold it away.
+  const setPinned = pinned.set;
+  useEffect(() => {
+    const onDouble = (e: MouseEvent) => {
+      const inside = asideRef.current?.contains(e.target as Node);
+      if (inside || pinned.value) window.getSelection()?.removeAllRanges();
+      if (inside) {
+        setPinned(true);
+        setOpen(false);
+      } else if (pinned.value) {
+        setPinned(false);
+        setOpen(false);
+      }
+    };
+    document.addEventListener('dblclick', onDouble);
+    return () => document.removeEventListener('dblclick', onDouble);
+  }, [pinned.value, setPinned]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
   const security = me.security;
   // A company that requires two-step sign-in sends people to turn it on before anything else.
   const mustSetUpMfa = Boolean(security?.mfaRequired && !security.mfaEnabled);
@@ -261,15 +324,19 @@ function Shell({ children }: { children: ReactNode }) {
           <Button
             variant="ghost"
             size="icon"
-            className="lg:hidden"
-            aria-label="Open menu"
-            onClick={() => setOpen(true)}
+            aria-label={shown ? 'Close menu' : 'Open menu'}
+            aria-expanded={shown}
+            aria-controls="main-menu"
+            onClick={() => {
+              if (docked) pinned.set(false);
+              else setOpen((o) => !o);
+            }}
           >
             <MenuIcon />
           </Button>
           <Link
             href="/dashboard"
-            className="flex shrink-0 items-center gap-2.5 text-foreground no-underline lg:w-[232px]"
+            className="flex shrink-0 items-center gap-2.5 text-foreground no-underline"
           >
             <Logo />
             <span className="hidden min-w-0 sm:block">
@@ -287,35 +354,73 @@ function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <div className="lg:grid lg:grid-cols-[264px_1fr]">
-        {open && (
-          <div
-            className="fixed inset-0 z-30 bg-black/25 lg:hidden"
-            onClick={() => setOpen(false)}
-          />
-        )}
-        <aside
+      <div className={cn(docked && 'grid grid-cols-[264px_minmax(0,1fr)]')}>
+        {/* The menu opens from the button at the top left, as a drawer or pinned beside the page. */}
+        <div
+          aria-hidden
           className={cn(
-            'fixed inset-y-0 left-0 z-40 flex w-[264px] flex-col gap-5 overflow-y-auto bg-background px-[18px] py-6 transition-transform lg:sticky lg:top-[84px] lg:z-10 lg:h-[calc(100vh-84px)] lg:translate-x-0 lg:pt-2',
-            open ? 'translate-x-0 shadow-raised' : '-translate-x-full',
+            'fixed inset-0 z-30 bg-black/25 transition-opacity',
+            open && !docked ? 'opacity-100' : 'pointer-events-none opacity-0',
+          )}
+          onClick={() => setOpen(false)}
+        />
+        <aside
+          id="main-menu"
+          ref={asideRef}
+          aria-label="Menu"
+          inert={!shown}
+          title={docked ? undefined : 'Double-click to pin the menu'}
+          className={cn(
+            'flex flex-col gap-5 overflow-y-auto bg-background px-[18px] select-none',
+            docked
+              ? 'sticky top-[84px] z-10 h-[calc(100vh-84px)] pt-2 pb-6'
+              : 'fixed inset-y-0 left-0 z-40 w-[280px] py-6 transition-transform duration-200',
+            !docked && (open ? 'translate-x-0 shadow-raised' : '-translate-x-full'),
           )}
         >
-          <div className="flex items-center gap-3 px-1 lg:hidden">
-            <Logo />
+          <div className="flex items-center gap-3 px-1">
+            {!docked && <Logo />}
             <div className="min-w-0 grow">
-              <div className="font-extrabold">HRMS</div>
-              <div className="truncate text-xs font-semibold text-muted-foreground">
-                {me.tenant.name}
-              </div>
+              {docked ? (
+                <div
+                  className="px-2 text-xs font-semibold text-muted-foreground"
+                  title="Double-click outside the menu to fold it away"
+                >
+                  Menu pinned
+                </div>
+              ) : (
+                <>
+                  <div className="font-extrabold">HRMS</div>
+                  <div className="truncate text-xs font-semibold text-muted-foreground">
+                    {me.tenant.name}
+                  </div>
+                </>
+              )}
             </div>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Close menu"
-              onClick={() => setOpen(false)}
-            >
-              <X />
-            </Button>
+            {wide && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={docked ? 'Unpin menu' : 'Pin menu'}
+                title={docked ? 'Unpin menu' : 'Pin menu'}
+                onClick={() => {
+                  pinned.set(!docked);
+                  setOpen(false);
+                }}
+              >
+                {docked ? <PinOff /> : <Pin />}
+              </Button>
+            )}
+            {!docked && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Close menu"
+                onClick={() => setOpen(false)}
+              >
+                <X />
+              </Button>
+            )}
           </div>
           <nav aria-label="Main" className="grid gap-4">
             {NAV.map(({ group, items }) => {
@@ -333,7 +438,6 @@ function Shell({ children }: { children: ReactNode }) {
                         key={n.label}
                         href={n.href}
                         aria-current={active ? 'page' : undefined}
-                        onClick={() => setOpen(false)}
                         className={cn(
                           'flex items-center gap-3 rounded-xl px-3 py-2.5 font-semibold no-underline transition-all',
                           active
@@ -360,7 +464,7 @@ function Shell({ children }: { children: ReactNode }) {
             <ThemeToggle />
           </div>
         </aside>
-        <main className="min-w-0 px-4 pt-3 pb-14 sm:pr-6 sm:pl-4">
+        <main className="min-w-0 px-4 pt-3 pb-14 sm:px-6">
           <div
             className={cn(
               'mx-auto grid gap-6',
